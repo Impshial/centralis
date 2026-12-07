@@ -5,6 +5,24 @@ export const percentage = r => played(r) ? (r.w + r.t / 2) / played(r) : 0;
 export const recordLabel = r => `${r.w}-${r.l}-${r.t}`;
 export const resultKey = g => String(g.id);
 
+export function isPastWeek(week, now = Date.now()) {
+  const end = Date.parse(week?.end);
+  return week?.type === 2 && Number.isFinite(end) && end < now;
+}
+
+// Actual results enter the simulation only through the explicit per-game action.
+export function resultFromFinalGame(actual, scheduled) {
+  if (!actual || actual.id !== scheduled.id) throw Error('This game was not found in the selected week. Try Refresh.');
+  if (!actual.completed || actual.state !== 'post' || !/^STATUS_FINAL(?:_|$)/.test(actual.statusName || '')) {
+    throw Error('This game does not have a final result yet.');
+  }
+  const away = actual.competitors?.find(t => t.side === 'away');
+  const home = actual.competitors?.find(t => t.side === 'home');
+  if (away?.id !== scheduled.away || home?.id !== scheduled.home) throw Error('The teams do not match the scheduled game. Try Refresh.');
+  if ([away.score,home.score].some(s => s == null || String(s).trim() === '')) throw Error('Final scores are unavailable for this game.');
+  return validateResult({away_score:away.score,home_score:home.score});
+}
+
 export function validateResult(value) {
   const score = v => {
     if (v == null || String(v).trim() === '') return null;

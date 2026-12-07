@@ -1,12 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateResult,randomResult,randomScores,remainingResults,calculateStandings,rankTeams,playoffSeeds,breakTie,record} from '../nfl-simulator.mjs';
+import {validateResult,randomResult,randomScores,remainingResults,calculateStandings,rankTeams,playoffSeeds,breakTie,record,isPastWeek,resultFromFinalGame} from '../nfl-simulator.mjs';
 import {simulationTeams,simulationGame} from '../supabase/functions/nfl-api/service.mjs';
 
 const teams = Array.from({length:32},(_,i)=>({id:String(i+1),name:`Team ${i+1}`,conference:i<16?'AFC':'NFC',division:String(Math.floor(i/4)),divisionName:`Division ${Math.floor(i/4)}`}));
 const game=(id,away,home,week=1)=>({id:String(id),away:String(away),home:String(home),week});
 const pick=(outcome,away_score=null,home_score=null)=>({outcome,away_score,home_score});
 const row=(id,division='a',extra={})=>({id,division,conference:'AFC',...record(),divisionRecord:record(),conferenceRecord:record(),games:[],sos:0,sov:0,pf:0,pa:0,scored:0,...extra});
+
+test('real-data control requires a regular-season week whose end has passed',()=>{
+  const week={type:2,start:'2025-09-04T00:00:00Z',end:'2025-09-10T23:59:59Z'},end=Date.parse(week.end);
+  assert.equal(isPastWeek(week,end-1),false);
+  assert.equal(isPastWeek(week,end),false);
+  assert.equal(isPastWeek(week,end+1),true);
+  assert.equal(isPastWeek({...week,type:3},end+1),false);
+  assert.equal(isPastWeek({...week,end:null},end+1),false);
+  assert.equal(isPastWeek({...week,end:'bad date'},end+1),false);
+});
+test('actual import checks game and team identities, final status and complete scores',()=>{
+  const scheduled=game(1,1,2);
+  const actual={id:'1',completed:true,state:'post',statusName:'STATUS_FINAL',competitors:[
+    {id:'2',side:'home',score:'0',winner:true},{id:'1',side:'away',score:'21',winner:false}]};
+  assert.deepEqual(resultFromFinalGame(actual,scheduled),pick('away',21,0),'Compute winner from final scores, not provider flags or array order');
+  assert.deepEqual(resultFromFinalGame({...actual,competitors:actual.competitors.map(t=>({...t,score:'0'}))},scheduled),pick('tie',0,0));
+  for(const change of [{id:'9'},{state:'in'},{completed:false},{statusName:'STATUS_POSTPONED'},
+    {competitors:[{id:'1',side:'home',score:'7'},{id:'2',side:'away',score:'0'}]},
+    {competitors:actual.competitors.map(t=>({...t,score:''}))},
+    {competitors:actual.competitors.map(t=>({...t,score:'bad'}))}]) assert.throws(()=>resultFromFinalGame({...actual,...change},scheduled));
+  assert.throws(()=>resultFromFinalGame(null,scheduled));
+});
 
 test('blank scores, zero scores, ties, inferred outcomes and contradictions',()=>{
   assert.deepEqual(validateResult({outcome:'away',away_score:'',home_score:''}),pick('away'));

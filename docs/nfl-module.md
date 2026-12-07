@@ -1,8 +1,9 @@
 # NFL Module
 
 NFL is under Entertainment at `nfl.html`. It shares Centralis authentication,
-theme tokens, Phosphor icons, and the shared header. No real-world results or imagery are
-stored in Supabase. Favorites and simulated outcomes are owner-scoped; ESPN data is fetched through the
+theme tokens, Phosphor icons, and the shared header. ESPN responses and imagery are
+not stored in Supabase. Favorites and simulation results (including final scores a user
+explicitly copies) are owner-scoped; ESPN data is fetched through the
 authenticated `nfl-api` Edge Function.
 
 ## Enable in Supabase
@@ -139,15 +140,18 @@ production smoke test remains necessary after deployment.
 
 Open **NFL → Season Simulator** (`nfl.html?section=simulator`). The existing season
 selector and week navigation are limited to regular-season weeks in this view.
-AFC/NFC and Divisions/Playoff Picture selections are retained in the URL. All four
-conference divisions are rendered together; tables scroll horizontally on small
-screens. Weekly games include interconference opponents and share a single result.
+AFC/NFC and Divisions/Standings/Playoff Picture selections are retained in the URL.
+Divisions contains weekly games and bulk controls. Standings contains all four
+conference division tables; tables scroll horizontally on small screens. Playoff
+Picture contains the conference seeds. Weekly games include interconference
+opponents and share a single result.
 
 The `simulation` action in `nfl-api` uses the existing ESPN calendar, scoreboard,
 and conference/division sources, but returns only an explicit allowlist of team
 identities, logos, assignments, schedule dates, home/away IDs and bye metadata.
-No actual scores, winners, records, playoff seeds or performance stats reach the
-simulation engine. Seasons must provide 32 distinct teams and four divisions per
+This schedule response excludes actual scores, winners, records, playoff seeds
+and performance stats. Actual results enter the simulation only through the explicit
+per-game import described below. Seasons must provide 32 distinct teams and four divisions per
 conference. The current seven-seed format is used for all supported seasons.
 
 Bye lists use explicit provider data where available. If all weeks load and every
@@ -168,6 +172,14 @@ a successful complete refresh.
 - **Random winner** makes a 50/50 choice and generates matching scores.
   **Random scores** keeps the selected outcome, including ties. The generator uses
   independent scoring events without team strengths, odds or actual results.
+- **Use real data** appears on each game only after its regular-season calendar
+  week ends. It requests a fresh scoreboard for that season and week, verifies the
+  game ID, home/away teams, final status and complete scores, then replaces only
+  that game's saved outcome and scores. Current/future weeks have no button.
+  Unfinished, postponed or missing games and stale/failed lookups leave the saved
+  simulation unchanged. Imported results remain editable and update standings and
+  seeds like other saved results. This uses the existing scoreboard API and result
+  table; no additional migration or API deployment is required.
 - Week/season randomization applies to both conferences. Existing outcomes and
   local unsaved score drafts are preserved. Bulk inserts ignore existing composite
   keys, including results another browser tab saved after the initial load.
@@ -178,7 +190,8 @@ a successful complete refresh.
 
 `nfl-simulator.mjs` contains the pure calculation and tiebreaking functions. Records
 include ties as half a win. Division, conference, home and away splits, chronological
-streaks and points totals are computed from simulated games only. SOS and SOV
+streaks and points totals are computed from saved simulation results, including
+actual scores explicitly copied by the user. SOS and SOV
 aggregate opponents' simulated records, weighting each played matchup; SOV includes
 wins only. Before the season is complete these strengths use games already played,
 not future opponents. Points totals use only complete score pairs.
@@ -224,6 +237,7 @@ Database tests execute the real migration and verify ownership, uniqueness,
 constraints, concurrent bulk preservation, scoped resets and account deletion.
 Browser tests use isolated users and simulated persistence to verify the UI flow,
 shared interconference outcomes, edits, validation, refresh, season isolation,
+separate tabs, past-week real-result imports, unavailable/stale import protection,
 resets, failure handling and 390/760/1440px layouts. Native Deno checks retrieved
 32 teams, 18 weeks and 272 games for both 2025 and 2026, then simulated the complete
 seasons and checked totals and seeds. Post-deployment SQL verified live constraints,
