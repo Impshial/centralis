@@ -149,3 +149,41 @@ a.nfl-team-link:hover, .nfl-player-link:hover { background: var(--hover-bg); bor
   .nfl-scoring-play { grid-template-columns: 42px 24px 1fr; }
   .nfl-scoring-play > strong { grid-column: 3; }
 }
+
+/* Season Simulator */
+.nfl-sim-divisions h2 { margin: 22px 0 10px; }
+.nfl-sim-divisions .nfl-table th:first-child,
+.nfl-sim-divisions .nfl-table td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.nfl-sim-divisions .nfl-table th:first-child { background: var(--field); }
+.nfl-sim-divisions .nfl-team-link { font-weight: 600; }
+.nfl-sim-bulk { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+.nfl-sim-game { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 12px; margin: 10px 0; max-width: 860px; }
+.nfl-sim-game-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+.nfl-sim-competitor { display: grid; grid-template-columns: minmax(0,1fr) 72px; gap: 12px; align-items: center; padding: 4px 0; }
+.nfl-sim-competitor .nfl-team-link { font: inherit; font-size: 13px; text-align: left; margin: 0; cursor: pointer; background: transparent; padding: 7px; }
+.nfl-sim-competitor .nfl-team-link[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--hover-bg); }
+.nfl-sim-competitor small { margin-left: auto; }
+.nfl-sim-indicator { width: 16px; flex: 0 0 16px; }
+.nfl-sim-competitor input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 4px; padding: 9px 4px; background: var(--field); color: var(--ink); text-align: center; font: inherit; }
+.nfl-sim-game-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.nfl-sim-game-actions .nfl-control { font-size: 11px; }
+.nfl-sim-game-status, .nfl-sim-status, .nfl-sim-warning { font-size: 12px; color: var(--muted); }
+.nfl-sim-game-status { margin: 8px 0 0; }
+.nfl-sim-game-status:empty, .nfl-sim-status:empty { display: none; }
+.nfl-sim-status.is-error, .nfl-sim-warning { color: var(--ink); border-left: 3px solid #d98450; padding-left: 10px; }
+.nfl-sim-seeds { list-style: none; padding: 0; margin: 14px 0; border: 1px solid var(--line); border-radius: 6px; }
+.nfl-sim-seeds li { display: grid; grid-template-columns: 28px minmax(0,1fr) 72px; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.nfl-sim-seeds li:last-child { border-bottom: 0; }
+.nfl-sim-seeds small { grid-column: 2 / -1; color: var(--muted); }
+.nfl-sim-seeds .is-division-leader { border-left: 3px solid var(--accent); }
+.nfl-sim-seed { text-align: center; }
+.nfl-sim-rules { font-size: 12px; color: var(--muted); line-height: 1.7; margin: 20px 0; }
+.nfl-sim-rules summary { cursor: pointer; color: var(--ink); }
+.nfl-sim-rules a { color: var(--accent); }
+@media(max-width:600px) {
+  .nfl-sim-competitor { gap: 5px; grid-template-columns: minmax(0,1fr) 56px; }
+  .nfl-sim-competitor .nfl-team-link { gap: 5px; font-size: 12px; }
+  .nfl-sim-competitor small { display:none; }
+  .nfl-sim-divisions .nfl-team-link { max-width: 150px; white-space: normal; }
+  .nfl-sim-game { padding: 8px; }
+}

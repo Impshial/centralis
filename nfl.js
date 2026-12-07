@@ -1,9 +1,11 @@
 import { createClient, escapeHtml as e, icon, empty, imageMarkup, installImageFallbacks, dateLabel, eastern,
   activeWeek, selectWeek, weekWindow, gameRow, gameList, gameGrid, sortConferenceTeams, startPolling } from './nfl-client.mjs';
+import { createSimulator } from './nfl-simulator-ui.mjs';
 
 const api = createClient(), $ = id => document.getElementById(id);
 const content = $('nfl-content'), notice = $('nfl-notice');
-const sections = [['games', 'Games', 'football'], ['standings', 'Standings', 'list-numbers'], ['playoffs', 'Playoffs', 'trophy'], ['byes', 'Bye Weeks', 'calendar-blank'], ['favorites', 'Favorites', 'heart']];
+const sections = [['games', 'Games', 'football'], ['standings', 'Standings', 'list-numbers'], ['playoffs', 'Playoffs', 'trophy'], ['simulator', 'Season Simulator', 'dice-five'], ['byes', 'Bye Weeks', 'calendar-blank'], ['favorites', 'Favorites', 'heart']];
+const simulator = createSimulator(api, content);
 let boot, calendar, selected, state, revision = 0, lastGame, favoriteTeams = new Map(), favoriteIds = new Set(), busy = false;
 let currentWarnings = [], updatedAt = '';
 
@@ -44,6 +46,7 @@ function table(labels, rows, caption, titles = labels) {
 function navigation() {
   const active = params().get('section') || 'games';
   $('nfl-live-filter').hidden = active !== 'games';
+  $('nfl-today').hidden = active === 'simulator';
   $('nfl-nav').innerHTML = sections.map(([id, name, glyph]) => `<a href="${e(link({ section: id, id: null, tab: null }))}" ${active === id ? 'aria-current="page"' : ''}>${icon(glyph)}${e(name)}</a>`).join('');
   $('nfl-mobile-section').innerHTML = sections.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
   $('nfl-mobile-section').value = sections.some(s => s[0] === active) ? active : 'games';
@@ -203,19 +206,22 @@ async function render(refresh = false, polling = false) {
     if (!boot.seasons.includes(season)) throw new Error('That season is not in the ESPN season catalog. Use Today to return to the current season.');
     calendar = season === boot.calendar.year ? boot.calendar : await read('calendar', { season }, refresh && !polling);
     if (token !== revision) return;
+    if (p.get('section') === 'simulator') calendar = {...calendar,periods:calendar.periods.filter(w=>w.type===2),weeks:calendar.weeks.filter(w=>w.type===2)};
     const hasWeek = p.has('week') && p.has('type');
     selected = hasWeek ? selectWeek(calendar, p.get('type'), p.get('week')) : season === boot.calendar.year ? activeWeek(calendar) : calendar.weeks.at(-1);
+    if (p.get('section') === 'simulator') selected = calendar.weeks.find(w=>w.week===Number(p.get('week'))) || selected || calendar.weeks[0];
     state = { section: p.get('section') || 'games', season, id: p.get('id'), tab: p.get('tab'), liveOnly: p.get('live') === '1' };
     if (![...sections.map(s => s[0]), 'game', 'team', 'player'].includes(state.section)) state.section = 'games';
     history.replaceState({}, '', link({ section: state.section, season, type: selected?.type, week: selected?.week, ...(state.section === 'games' ? { tab: null } : {}) }));
     controls();
-    const renderer = { games, standings, playoffs, byes, favorites, game: gameDetail, team: teamDetail, player: playerDetail }[state.section];
+    const renderer = { games, standings, playoffs, byes, favorites, simulator:refresh=>simulator.render(state.season,selected?.week,refresh), game: gameDetail, team: teamDetail, player: playerDetail }[state.section];
     const html = await renderer(refresh);
     if (token !== revision) return;
     content.innerHTML = html;
+    if (state.section === 'simulator') simulator.mount();
     content.scrollTop = polling ? scrollTop : 0;
     message([...new Set(currentWarnings)].join(' '), currentWarnings.length > 0);
-    $('nfl-updated').textContent = `${currentWarnings.length ? 'Some data unavailable or stale | ' : ''}ESPN | Updated ${eastern(updatedAt, { hour: 'numeric', minute: '2-digit' })} ET`;
+    $('nfl-updated').textContent = state.section === 'simulator' ? 'Schedule and teams: ESPN · Results: your simulation' : `${currentWarnings.length ? 'Some data unavailable or stale | ' : ''}ESPN | Updated ${eastern(updatedAt, { hour: 'numeric', minute: '2-digit' })} ET`;
   } catch (error) {
     if (token !== revision) return;
     message(error.message, true);
@@ -257,6 +263,10 @@ $('nfl-today').addEventListener('click', async () => { boot = null; history.push
 $('nfl-live-filter').addEventListener('click', () => navigate({ live: params().get('live') === '1' ? null : '1' }));
 $('nfl-refresh').addEventListener('click', () => render(true));
 window.addEventListener('popstate', () => render());
+window.addEventListener('centralis:current-user-changed', () => {
+  simulator.clearUser();
+  if (state?.section === 'simulator') void render();
+});
 window.addEventListener('storage', event => { if (event.key === 'centralis:nfl-change' && ['favorites', 'team'].includes(state?.section)) void render(false, true); });
 installImageFallbacks(document.querySelector('.nfl-page'));
 const header = document.querySelector('.site-header');

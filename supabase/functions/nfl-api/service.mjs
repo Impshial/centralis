@@ -71,6 +71,24 @@ export function standings(raw) {
     divisions: list(c.children).map(d => ({ id: String(d.id), name: d.name, teams: list(d.standings?.entries).map(entry) })),
     teams: list(c.standings?.entries).map(entry) }));
 }
+
+export function simulationTeams(conferences) {
+  const teams = conferences.flatMap(c => c.divisions.flatMap(d => d.teams.map(t => ({
+    id:t.id, name:t.name, abbreviation:t.abbreviation, logo:t.logo,
+    conference:c.abbreviation, division:d.id, divisionName:d.name
+  }))));
+  if (conferences.length !== 2 || conferences.some(c => !['AFC','NFC'].includes(c.abbreviation) || c.divisions.length !== 4)
+    || teams.length !== 32 || new Set(teams.map(t => t.id)).size !== 32) {
+    throw Error('The simulator requires a season with 32 teams and four divisions per conference. Team assignments are unavailable for this season.');
+  }
+  return teams;
+}
+export function simulationGame(g, week) {
+  const away = g.competitors.find(t => t.side === 'away'), home = g.competitors.find(t => t.side === 'home');
+  if (!away?.id || !home?.id || away.id === home.id) throw Error('A scheduled game is missing its home or away team.');
+  // Explicit allowlist: never return actual scores, winners, records or probabilities.
+  return { id:g.id, week, date:g.date, timeTbd:g.timeTbd, away:away.id, home:home.id };
+}
 export function playerTables(raw, tab, season) {
   if (tab === 'gamelog') {
     if (!Array.isArray(raw.seasonTypes)) throw new Error('Game log is unavailable.');
@@ -91,7 +109,7 @@ export function playerTables(raw, tab, season) {
     totals: tab === 'career' && Array.isArray(c.totals) ? ['Career', '', ...c.totals.map(value)] : null }));
 }
 export function validate(input) {
-  const actions = ['bootstrap', 'calendar', 'scoreboard', 'standings', 'teams', 'byes', 'playoffs', 'game', 'team', 'schedule', 'roster', 'player', 'playerTab'];
+  const actions = ['bootstrap', 'calendar', 'scoreboard', 'standings', 'teams', 'simulation', 'byes', 'playoffs', 'game', 'team', 'schedule', 'roster', 'player', 'playerTab'];
   if (!input || !actions.includes(input.action)) throw new TypeError('Unknown NFL resource.');
   const b = { action: input.action, refresh: input.refresh === true };
   if (!['bootstrap', 'game', 'player'].includes(b.action)) {
@@ -185,6 +203,28 @@ export function createNflService({ fetcher = fetch, now = Date.now, timeout = 12
         data = await board(b, refresh); break;
       }
       case 'standings': data = { conferences: await ranks(b.season, refresh) }; break;
+      case 'simulation': {
+        const [c, groups] = await Promise.all([cal(b.season, refresh), ranks(b.season, refresh)]);
+        const teams = simulationTeams(groups), ids = new Set(teams.map(t => t.id));
+        const weeks = await Promise.all(c.weeks.filter(w => w.type === 2).map(async w => {
+          try {
+            const schedule = await board({season:b.season,type:2,week:w.week}, refresh, REFERENCE);
+            const games = schedule.games.map(g => simulationGame(g,w.week));
+            if (!games.length || games.some(g => !ids.has(g.away) || !ids.has(g.home))) throw Error('Incomplete schedule.');
+            return {...w,games,byes:schedule.byes?.map(t => t.id) ?? null,available:true};
+          } catch { return {...w,games:[],byes:null,available:false}; }
+        }));
+        const gameIds = weeks.flatMap(w => w.games.map(g => g.id));
+        if (new Set(gameIds).size !== gameIds.length) throw Error('The schedule contains duplicate games. Try Refresh.');
+        // Infer byes only from a complete regular-season schedule, never a partial week response.
+        const expectedGames = b.season >= 2021 ? 17 : 16;
+        const complete = weeks.length > 0 && weeks.every(w => w.available) && teams.every(t =>
+          weeks.reduce((n,w) => n+w.games.filter(g => g.away===t.id || g.home===t.id).length,0) === expectedGames);
+        if (complete) weeks.forEach(w => {
+          if (w.byes === null) w.byes = teams.filter(t => !w.games.some(g => g.away===t.id || g.home===t.id)).map(t => t.id);
+        });
+        data = {season:b.season,teams,weeks}; break;
+      }
       case 'teams': {
         const [raw, groups] = await Promise.all([get(url(`${SITE}/teams`, { season: b.season, limit: 100 }), REFERENCE, refresh), ranks(b.season, refresh).catch(() => [])]);
         const teams = list(raw.sports?.[0]?.leagues?.[0]?.teams).map(t => team(t.team));

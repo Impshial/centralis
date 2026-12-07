@@ -1,8 +1,8 @@
 # NFL Module
 
 NFL is under Entertainment at `nfl.html`. It shares Centralis authentication,
-theme tokens, Phosphor icons, and the shared header. No sports data or imagery is
-stored in Supabase. Favorites are owner-scoped; ESPN data is fetched through the
+theme tokens, Phosphor icons, and the shared header. No real-world results or imagery are
+stored in Supabase. Favorites and simulated outcomes are owner-scoped; ESPN data is fetched through the
 authenticated `nfl-api` Edge Function.
 
 ## Enable in Supabase
@@ -30,10 +30,11 @@ existing admin count/activity/purge routines without replacing their handlers.
 No extra API key or function secret is required. JWT verification stays enabled,
 and the function also calls Supabase `getUser()` before accessing ESPN.
 
-**Implementation-time status:** migration and function were not applied remotely.
-The local UI is available at `http://127.0.0.1:4187/nfl.html`. Live data and favorite
-saves require the steps above. Failure messages distinguish missing deployment,
-unavailable provider data, and empty schedules.
+The base NFL migration and API are deployed. On December 7, 2026, the separate
+Season Simulator migration was applied and `nfl-api` version 3 was deployed with
+JWT verification enabled. The frontend changes are available in the local preview
+at `http://127.0.0.1:4173/nfl.html?section=simulator` until published through Git.
+Failure messages distinguish unavailable provider data and empty schedules.
 
 ## Behavior
 
@@ -133,3 +134,98 @@ favorites, deletion, foreign keys, default preference, admin counts/activity,
 combined-purge rollback, and delegation to existing admin handlers. It uses
 minimal existing-app contracts, not a clone of the remote database. A signed-in
 production smoke test remains necessary after deployment.
+
+## Season Simulator
+
+Open **NFL → Season Simulator** (`nfl.html?section=simulator`). The existing season
+selector and week navigation are limited to regular-season weeks in this view.
+AFC/NFC and Divisions/Playoff Picture selections are retained in the URL. All four
+conference divisions are rendered together; tables scroll horizontally on small
+screens. Weekly games include interconference opponents and share a single result.
+
+The `simulation` action in `nfl-api` uses the existing ESPN calendar, scoreboard,
+and conference/division sources, but returns only an explicit allowlist of team
+identities, logos, assignments, schedule dates, home/away IDs and bye metadata.
+No actual scores, winners, records, playoff seeds or performance stats reach the
+simulation engine. Seasons must provide 32 distinct teams and four divisions per
+conference. The current seven-seed format is used for all supported seasons.
+
+Bye lists use explicit provider data where available. If all weeks load and every
+team has the expected regular-season game count (17 since 2021; 16 before that),
+missing bye lists can be derived from that complete schedule. Otherwise the page
+reports bye information as unavailable. Failed weeks are not presented as empty
+schedules. Stale schedules remain readable, but season-wide randomization requires
+a successful complete refresh.
+
+### Outcomes and scores
+
+- Clicking a team saves a winner-only outcome without generating scores; Tie is
+  also available. Outcome changes clear existing scores so contradictions cannot
+  persist. Points statistics exclude winner-only games.
+- Final scores are explicit drafts until **Save scores**. Both fields are required
+  for a scored result; blanks are never zero. Valid pairs can infer an outcome when
+  none is selected, but cannot contradict an already selected outcome.
+- **Random winner** makes a 50/50 choice and generates matching scores.
+  **Random scores** keeps the selected outcome, including ties. The generator uses
+  independent scoring events without team strengths, odds or actual results.
+- Week/season randomization applies to both conferences. Existing outcomes and
+  local unsaved score drafts are preserved. Bulk inserts ignore existing composite
+  keys, including results another browser tab saved after the initial load.
+- Reset week/season requires confirmation. Clear removes an individual game.
+  Changes recompute records, statistics and playoff seeds from saved results.
+
+### Standings
+
+`nfl-simulator.mjs` contains the pure calculation and tiebreaking functions. Records
+include ties as half a win. Division, conference, home and away splits, chronological
+streaks and points totals are computed from simulated games only. SOS and SOV
+aggregate opponents' simulated records, weighting each played matchup; SOV includes
+wins only. Before the season is complete these strengths use games already played,
+not future opponents. Points totals use only complete score pairs.
+
+Division ranking and conference seeding follow the applicable procedures described
+by the [NFL](https://www.nfl.com/standings/tie-breaking-procedures), including tied
+subsets and restarts, wild-card head-to-head sweeps, division precedence, common
+games, opponent strength, combined points rankings and net points. Division order
+is preserved as subsequent wild cards are selected. Division leaders occupy seeds
+1–4; the next three qualifying clubs occupy seeds 5–7. Seed 1 is marked for a bye.
+
+Incomplete comparisons are skipped: head-to-head requires all candidate pairings;
+conference common-games comparisons require at least four played games per club;
+points comparisons require complete scores for the relevant games/teams. The engine
+cannot derive net touchdowns from final scores. Unresolved ties use ascending ESPN
+team ID instead of net touchdowns/coin toss. This fallback is deterministic and
+shown in the page's rules disclosure. No live statistics resolve ties.
+
+### Persistence and security
+
+Migration `20261207140606_add_nfl_season_simulator.sql` creates
+`public.nfl_simulated_games`. Its primary key is `(user_id, season, game_id)`.
+Database constraints reject partial, negative, fractional, oversized or contradictory
+score pairs. Scores are whole numbers from 0 through 999. Row-level security uses
+the existing Centralis `users.clerk_user_id = auth.uid()::text` ownership convention.
+Anonymous access is revoked. User deletion cascades to their simulated results.
+All reads, saves and resets also explicitly scope the user and season in the client.
+Live NFL tables and favorites are never updated by the simulator.
+
+### Simulator verification
+
+```powershell
+node --test tests/nfl.test.mjs tests/nfl-simulator.test.mjs
+node tests/nfl-simulator-database.cjs
+node tests/nfl-simulator-browser.cjs
+# Run the live check with native Deno before deploying nfl-api:
+deno run --no-lock --allow-net=site.api.espn.com,site.web.api.espn.com,sports.core.api.espn.com scripts/nfl-simulator-smoke.mjs 2026
+```
+
+The database/browser tests use the same `PGLITE_MODULE` and `PLAYWRIGHT_MODULE`
+overrides documented above; the simulator browser test defaults to port 4173.
+Database tests execute the real migration and verify ownership, uniqueness,
+constraints, concurrent bulk preservation, scoped resets and account deletion.
+Browser tests use isolated users and simulated persistence to verify the UI flow,
+shared interconference outcomes, edits, validation, refresh, season isolation,
+resets, failure handling and 390/760/1440px layouts. Native Deno checks retrieved
+32 teams, 18 weeks and 272 games for both 2025 and 2026, then simulated the complete
+seasons and checked totals and seeds. Post-deployment SQL verified live constraints,
+RLS and grants without creating user results. A signed-in production browser save
+has not been performed by these automated tests.
