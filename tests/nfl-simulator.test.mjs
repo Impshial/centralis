@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateResult,randomResult,randomScores,remainingResults,calculateStandings,rankTeams,playoffSeeds,breakTie,record,isPastWeek,resultFromFinalGame} from '../nfl-simulator.mjs';
+import {validateResult,randomResult,randomScores,remainingResults,calculateStandings,rankTeams,playoffSeeds,breakTie,record,canImportWeekResults,resultFromFinalGame} from '../nfl-simulator.mjs';
 import {simulationTeams,simulationGame} from '../supabase/functions/nfl-api/service.mjs';
 
 const teams = Array.from({length:32},(_,i)=>({id:String(i+1),name:`Team ${i+1}`,conference:i<16?'AFC':'NFC',division:String(Math.floor(i/4)),divisionName:`Division ${Math.floor(i/4)}`}));
@@ -8,14 +8,17 @@ const game=(id,away,home,week=1)=>({id:String(id),away:String(away),home:String(
 const pick=(outcome,away_score=null,home_score=null)=>({outcome,away_score,home_score});
 const row=(id,division='a',extra={})=>({id,division,conference:'AFC',...record(),divisionRecord:record(),conferenceRecord:record(),games:[],sos:0,sov:0,pf:0,pa:0,scored:0,...extra});
 
-test('real-data control requires a regular-season week whose end has passed',()=>{
-  const week={type:2,start:'2025-09-04T00:00:00Z',end:'2025-09-10T23:59:59Z'},end=Date.parse(week.end);
-  assert.equal(isPastWeek(week,end-1),false);
-  assert.equal(isPastWeek(week,end),false);
-  assert.equal(isPastWeek(week,end+1),true);
-  assert.equal(isPastWeek({...week,type:3},end+1),false);
-  assert.equal(isPastWeek({...week,end:null},end+1),false);
-  assert.equal(isPastWeek({...week,end:'bad date'},end+1),false);
+test('real-data controls allow current and past regular-season weeks, never future weeks',()=>{
+  const week={type:2,start:'2025-09-04T00:00:00Z',end:'2025-09-10T23:59:59Z'},start=Date.parse(week.start),end=Date.parse(week.end);
+  assert.equal(canImportWeekResults(week,start-1),false);
+  assert.equal(canImportWeekResults(week,start),true);
+  assert.equal(canImportWeekResults(week,start+1),true);
+  assert.equal(canImportWeekResults(week,end),true);
+  assert.equal(canImportWeekResults(week,end+1),true);
+  assert.equal(canImportWeekResults({...week,type:3},end+1),false);
+  assert.equal(canImportWeekResults({...week,start:null},end+1),false);
+  assert.equal(canImportWeekResults({...week,start:'bad date'},end+1),false);
+  assert.equal(canImportWeekResults(undefined,end+1),false);
 });
 test('actual import checks game and team identities, final status and complete scores',()=>{
   const scheduled=game(1,1,2);

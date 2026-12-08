@@ -1,5 +1,5 @@
 import {escapeHtml as e, imageMarkup, eastern, empty} from './nfl-client.mjs';
-import {calculateStandings, rankTeams, playoffSeeds, recordLabel, randomScores, randomResult, remainingResults, validateResult, isPastWeek, resultFromFinalGame} from './nfl-simulator.mjs?v=simulator-tabs-2';
+import {calculateStandings, rankTeams, playoffSeeds, recordLabel, randomScores, randomResult, remainingResults, validateResult, canImportWeekResults, resultFromFinalGame} from './nfl-simulator.mjs?v=current-week-real-data-4';
 import {createSimulationStore} from './nfl-simulator-store.mjs?v=week-real-data-3';
 
 const button = (action,label,extra='') => `<button type="button" class="nfl-control" data-sim-action="${action}" ${extra}>${label}</button>`;
@@ -48,7 +48,7 @@ export function createSimulator(api, root) {
     return `<form class="nfl-sim-game" data-sim-game="${e(g.id)}" aria-label="${e(t.get(g.away).name)} at ${e(t.get(g.home).name)}">
       <div class="nfl-sim-game-heading"><small>${g.date ? `${e(eastern(g.date,{weekday:'short',month:'short',day:'numeric'}))} · ${g.timeTbd ? 'Time TBD' : e(eastern(g.date,{hour:'numeric',minute:'2-digit'}))+' ET'}` : 'Date TBD'}</small><span>${r.outcome ? r.away_score === null ? 'Winner only' : 'Completed' : 'Not simulated'}</span></div>
       ${['away','home'].map(side => `<div class="nfl-sim-competitor"><button type="button" class="nfl-team-link" data-sim-action="${side}" aria-label="Select ${e(t.get(g[side]).name)} as winner" aria-pressed="${r.outcome === side}"><span class="nfl-sim-indicator" aria-hidden="true">${r.outcome === side ? '✓' : '○'}</span>${team(t.get(g[side]))}<small>${side === 'away' ? 'Away' : 'Home'}</small></button><label><span class="sr-only">${e(t.get(g[side]).name)} final score</span><input type="number" min="0" max="999" step="1" inputmode="numeric" name="${side}_score" value="${e(draft[`${side}_score`] ?? '')}" aria-label="${e(t.get(g[side]).name)} final score" placeholder="—"></label></div>`).join('')}
-      <div class="nfl-sim-game-actions">${button('tie','Tie',`aria-pressed="${r.outcome==='tie'}"`)}${button('random','Random winner', 'title="Choose either team with equal probability and generate scores"')}${button('scores','Random scores',`${!r.outcome?'disabled':''} title="Keep the selected outcome and generate scores"`)}${isPastWeek(view.data.weeks.find(w=>w.week===g.week)) ? button('actual','Use real data','title="Replace this simulated result with the actual final score"') : ''}<button type="submit" class="nfl-control">Save scores</button>${button('clear','Clear',r.outcome||drafts.has(`${view.season}:${g.id}`)?'':'disabled')}</div>
+      <div class="nfl-sim-game-actions">${button('tie','Tie',`aria-pressed="${r.outcome==='tie'}"`)}${button('random','Random winner', 'title="Choose either team with equal probability and generate scores"')}${button('scores','Random scores',`${!r.outcome?'disabled':''} title="Keep the selected outcome and generate scores"`)}${canImportWeekResults(view.data.weeks.find(w=>w.week===g.week)) ? button('actual','Use real data','title="Replace this simulated result with the actual final score"') : ''}<button type="submit" class="nfl-control">Save scores</button>${button('clear','Clear',r.outcome||drafts.has(`${view.season}:${g.id}`)?'':'disabled')}</div>
       <p class="nfl-sim-game-status" role="status">${drafts.has(`${view.season}:${g.id}`)?'Unsaved scores':''}</p></form>`;
   }
   function paint() {
@@ -71,11 +71,11 @@ export function createSimulator(api, root) {
       <section class="nfl-section"><div class="nfl-section-heading"><h2>Weekly Games</h2><span>${current ? `Week ${week} · ${e(eastern(current.start,{month:'short',day:'numeric'}))} – ${e(eastern(current.end,{month:'short',day:'numeric'}))} ET` : 'No regular-season schedule'}</span></div>
       <p class="nfl-muted">${completed} completed · ${visible.length-completed} remaining in ${conference}</p>
       <div class="nfl-sim-bulk" role="group" aria-label="Season controls">${button('random-season','Randomize remaining games in season',view.stale||!data.weeks.length||data.weeks.some(w=>!w.available||w.stale)?'disabled':'')}${button('reset-season','Reset season')}</div>
-      <div class="nfl-sim-bulk" role="group" aria-label="Week controls">${button('random-week','Randomize remaining games in week',!current?.available||current?.stale||!visible.length?'disabled':'')}${button('reset-week','Reset week',!current?.available||!visible.length?'disabled':'')}${isPastWeek(current)?button('actual-week','Use Real Data for Week',!current?.available||current?.stale||!visible.length?'disabled':''):''}</div>
+      <div class="nfl-sim-bulk" role="group" aria-label="Week controls">${button('random-week','Randomize remaining games in week',!current?.available||current?.stale||!visible.length?'disabled':'')}${button('reset-week','Reset week',!current?.available||!visible.length?'disabled':'')}${canImportWeekResults(current)?button('actual-week','Use Real Data for Week',!current?.available||current?.stale||!visible.length?'disabled':''):''}</div>
       <p class="nfl-muted">Week controls apply to ${conference} games. Season controls apply to both conferences.</p>
       ${!current?.available ? empty('This week’s schedule is unavailable. Try Refresh.') : visible.length ? visible.map(gameMarkup).join('') : empty('No games for this conference this week.')}
       ${current?.available ? `<p class="nfl-muted">${current.byes === null ? 'Bye information is unavailable.' : `On bye: ${current.byes.map(id=>teams.get(id)).filter(t=>t?.conference===conference).map(t=>e(t.name)).join(', ') || 'None'}`}</p>`:''}</section>`}
-      <details class="nfl-sim-rules"><summary>Simulation and tiebreaker rules</summary><p>Random outcomes use no actual scores, records, odds, or team strengths. Each team has a 50% chance when randomizing a winner. Selecting an outcome does not generate scores. After a week ends, Use real data copies a game's actual final score into your simulation.</p><p>Standings use saved simulation results, including any actual results you chose to copy. Opponent strengths weight each played matchup. Tiebreakers follow the <a href="https://www.nfl.com/standings/tie-breaking-procedures" target="_blank" rel="noopener">NFL procedures</a> where the required simulated data is available. Incomplete head-to-head or common-game comparisons and points comparisons with missing scores are skipped. Net touchdowns are unavailable; remaining ties use ascending team ID instead of a coin toss, so rankings stay consistent. Seeds are provisional until the season is complete.</p></details>`;
+      <details class="nfl-sim-rules"><summary>Simulation and tiebreaker rules</summary><p>Random outcomes use no actual scores, records, odds, or team strengths. Each team has a 50% chance when randomizing a winner. Selecting an outcome does not generate scores. For current and past weeks, the real-data controls import available final scores. Unfinished games stay unchanged.</p><p>Standings use saved simulation results, including any actual results you chose to copy. Opponent strengths weight each played matchup. Tiebreakers follow the <a href="https://www.nfl.com/standings/tie-breaking-procedures" target="_blank" rel="noopener">NFL procedures</a> where the required simulated data is available. Incomplete head-to-head or common-game comparisons and points comparisons with missing scores are skipped. Net touchdowns are unavailable; remaining ties use ascending team ID instead of a coin toss, so rankings stay consistent. Seeds are provisional until the season is complete.</p></details>`;
     root.scrollTop = scroll;
   }
   async function mutate(work, success) {
@@ -125,7 +125,7 @@ export function createSimulator(api, root) {
     if (action === 'actual-week') {
       const original=view, week=original.data.weeks.find(w=>w.week===original.week);
       await mutate(async()=>{
-        if(!isPastWeek(week)) throw Error('Real data is available only after the week ends.');
+        if(!canImportWeekResults(week)) throw Error('Real data is available only for current and past weeks.');
         if(!week.available || week.stale || !weekGames.length) throw Error('Refresh the week’s schedule before importing results.');
         const latest=await store.load(original.season);
         if(view!==original) return '';
@@ -176,7 +176,7 @@ export function createSimulator(api, root) {
       else {
         let result;
         if(action==='actual') {
-          if(!isPastWeek(view.data.weeks.find(w=>w.week===selectedGame.week))) throw Error('Real data is available only after the week ends.');
+          if(!canImportWeekResults(view.data.weeks.find(w=>w.week===selectedGame.week))) throw Error('Real data is available only for current and past weeks.');
           const response=await api.request('scoreboard',{season:original.season,type:2,week:selectedGame.week},true);
           if(view!==original) return;
           if(response.stale) throw Error('The actual result could not refresh. Try again.');

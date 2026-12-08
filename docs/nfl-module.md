@@ -172,21 +172,22 @@ a successful complete refresh.
 - **Random winner** makes a 50/50 choice and generates matching scores.
   **Random scores** keeps the selected outcome, including ties. The generator uses
   independent scoring events without team strengths, odds or actual results.
-- **Use real data** appears on each game only after its regular-season calendar
-  week ends. It requests a fresh scoreboard for that season and week, verifies the
+- **Use real data** appears on each game once its regular-season calendar
+  week starts, including the current week. It requests a fresh scoreboard for that season and week, verifies the
   game ID, home/away teams, final status and complete scores, then replaces only
-  that game's saved outcome and scores. Current/future weeks have no button.
+  that game's saved outcome and scores. Future weeks have no button.
   Unfinished, postponed or missing games and stale/failed lookups leave the saved
   simulation unchanged. Imported results remain editable and update standings and
   seeds like other saved results. This uses the existing scoreboard API and result
   table; no additional migration or API deployment is required.
-- **Use Real Data for Week** sits next to **Reset week** and is available only
-  after the selected week ends. It imports final scores and winners for games
+- **Use Real Data for Week** sits next to **Reset week** and is available for
+  current and past weeks. It imports available final scores and winners for games
   involving the selected conference. When any of those games has a saved result
   or unsaved score draft, a dialog offers **Yes, replace all**, **No, fill untouched
   games**, or **Cancel**. Fill mode preserves changed games, including concurrent
   saves from another tab. Replace mode clears drafts only for games successfully
-  imported. Missing, unfinished or invalid finals are skipped with a count; failed
+  imported. Missing, unfinished or invalid finals are skipped with a count, including
+  games still in progress during the current week; failed
   lookups or saves retain existing results and drafts.
 - The season randomization and reset buttons occupy a separate row above the
   week controls. **Randomize remaining games in week**, **Reset week**, and the
@@ -251,7 +252,8 @@ Database tests execute the real migration and verify ownership, uniqueness,
 constraints, concurrent bulk preservation, scoped resets and account deletion.
 Browser tests use isolated users and simulated persistence to verify the UI flow,
 shared interconference outcomes, edits, validation, refresh, season isolation,
-separate tabs, conference-scoped weekly controls, past-week real-result imports,
+separate tabs, conference-scoped weekly controls, current/past-week real-result imports,
+future-week exclusion and preservation of in-progress games,
 overwrite/fill/cancel choices, draft and concurrent-save preservation, unavailable/stale import protection,
 resets, failure handling and 390/760/1440px layouts. Native Deno checks retrieved
 32 teams, 18 weeks and 272 games for both 2025 and 2026, then simulated the complete

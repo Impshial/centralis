@@ -5,9 +5,9 @@ export const percentage = r => played(r) ? (r.w + r.t / 2) / played(r) : 0;
 export const recordLabel = r => `${r.w}-${r.l}-${r.t}`;
 export const resultKey = g => String(g.id);
 
-export function isPastWeek(week, now = Date.now()) {
-  const end = Date.parse(week?.end);
-  return week?.type === 2 && Number.isFinite(end) && end < now;
+export function canImportWeekResults(week, now = Date.now()) {
+  const start = Date.parse(week?.start);
+  return week?.type === 2 && Number.isFinite(start) && start <= now;
 }
 
 // Actual results enter the simulation only through explicit import actions.

@@ -48,7 +48,7 @@ const base=process.env.CENTRALIS_BASE_URL||'http://127.0.0.1:4173';
         if(b.action==='scoreboard') {
           if(beforeActualResponse) { const callback=beforeActualResponse;beforeActualResponse=null;await callback(); }
           if(actualFailure)return route.fulfill({status:502,json:{error:'Actual results unavailable.'}});
-          return route.fulfill({json:{data:{games:actualMissing?[]:weeks.find(w=>w.week===b.week).games.map(g=>({...g,completed:!actualIncomplete&&!unfinishedIds.has(g.id),state:actualIncomplete?'pre':'post',statusName:actualIncomplete?'STATUS_POSTPONED':'STATUS_FINAL',competitors:[
+          return route.fulfill({json:{data:{games:actualMissing?[]:weeks.find(w=>w.week===b.week).games.map(g=>({...g,completed:!actualIncomplete&&!unfinishedIds.has(g.id),state:actualIncomplete?'pre':unfinishedIds.has(g.id)?'in':'post',statusName:actualIncomplete?'STATUS_POSTPONED':unfinishedIds.has(g.id)?'STATUS_IN_PROGRESS':'STATUS_FINAL',competitors:[
             {id:g.home,side:'home',score:actualTie?'0':'24'},{id:g.away,side:'away',score:actualTie?'0':'17'}]}))},fetchedAt:new Date().toISOString()}});
         }
         throw Error('Unexpected simulator request: '+b.action);
@@ -109,8 +109,9 @@ const base=process.env.CENTRALIS_BASE_URL||'http://127.0.0.1:4173';
     await page.locator('#nfl-next').click();await ready();
     assert.equal(await page.locator('#nfl-week').inputValue(),'2:2');
     await action('AFC').click();assert.equal(await game(104).count(),1);
-    assert.equal(await action('actual').count(),0,'Current week hides real-data buttons');
-    assert.equal(await action('actual-week').count(),0,'Current week hides the weekly import');
+    assert.equal(await action('actual').count(),1,'Current week shows a real-data button for each game');
+    assert.equal(await action('actual',game(104)).isEnabled(),true);
+    assert.equal(await action('actual-week').isEnabled(),true,'Current week enables the weekly import');
     await action('NFC').click();
     await action('random-season').click();await saved();assert.equal((await results()).length,4);
     await page.reload();await ready();assert.equal((await results()).length,4);
@@ -289,7 +290,30 @@ const base=process.env.CENTRALIS_BASE_URL||'http://127.0.0.1:4173';
     assert.deepEqual((await results()).filter(r=>r.user_id===42),otherUser);
     await page.reload();await ready();
     assert.equal(await game(101).locator('[name="away_score"]').inputValue(),'30','Weekly imports persist');
+    // During the selected week, import available finals and preserve games still in progress.
+    await page.clock.setSystemTime(new Date('2025-09-08T12:00:00Z'));
+    await action('AFC').click();await action('NFC').click();
+    assert.equal(await action('actual-week').isEnabled(),true);
+    assert.equal(await action('actual',game(101)).isEnabled(),true);
+    unfinishedIds.add('103');
+    const unfinished=await ownGame('103'),excluded=await ownGame('102');
+    await game(103).locator('[name="away_score"]').fill('11');
+    await action('actual',game(101)).click();await saved();
+    assert.equal((await ownGame('101')).away_score,17,'Current-week per-game action imports a final');
+    await action('actual',game(103)).click();await page.getByText('This game does not have a final result yet.').waitFor();
+    assert.deepEqual(await ownGame('103'),unfinished);
+    await importWeek('Yes, replace all');await importedWeek();
+    await page.getByText(/1 game had no valid final score/).waitFor();
+    assert.deepEqual(await ownGame('103'),unfinished,'Current-week bulk import skips live scores');
+    assert.equal(await game(103).locator('[name="away_score"]').inputValue(),'11','Skipped live game retains its draft');
+    assert.deepEqual(await ownGame('102'),excluded,'Current-week import remains conference scoped');
+    assert.deepEqual(requests.filter(r=>r.action==='scoreboard').at(-1),{action:'scoreboard',season:2025,type:2,week:1,refresh:true});
+    unfinishedIds.clear();
+    await page.locator('#nfl-next').click();await ready();await action('AFC').click();
+    assert.equal(await game(104).count(),1);
+    assert.equal(await action('actual').count(),0,'The following week still hides per-game imports');
+    assert.equal(await action('actual-week').count(),0,'The following week still hides weekly imports');
     assert.deepEqual(errors,[]);
-    console.log('Simulator browser passed: conference-scoped weekly controls, weekly real-result imports, overwrite/fill/cancel choices, draft and concurrent-save preservation, stale/unfinished protection, persistence and responsive widths.');
+    console.log('Simulator browser passed: current/past-week real-data imports, future-week exclusion, conference scope, overwrite/fill/cancel choices, draft and concurrent-save preservation, stale/live-game protection, persistence and responsive widths.');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

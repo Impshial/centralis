@@ -1,6 +1,6 @@
 import { createClient, escapeHtml as e, icon, empty, imageMarkup, installImageFallbacks, dateLabel, eastern,
   activeWeek, selectWeek, weekWindow, gameRow, gameList, gameGrid, sortConferenceTeams, startPolling } from './nfl-client.mjs';
-import { createSimulator } from './nfl-simulator-ui.mjs?v=week-real-data-3';
+import { createSimulator } from './nfl-simulator-ui.mjs?v=current-week-real-data-4';
 
 const api = createClient(), $ = id => document.getElementById(id);
 const content = $('nfl-content'), notice = $('nfl-notice');
