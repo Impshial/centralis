@@ -13,7 +13,7 @@ export function createSimulationStore(api, host = window) {
       return Object.fromEntries((data || []).map(r => [r.game_id,validateResult(r)]));
     },
     async save(season, games, results, remainingOnly = false) {
-      if (!results.length) return;
+      if (!results.length) return [];
       const q = await query(season), byId = new Map(games.map(g => [g.id,g]));
       const rows = results.map(r => {
         const game = byId.get(r.game_id);
@@ -22,6 +22,7 @@ export function createSimulationStore(api, host = window) {
       });
       const {data,error} = await q.table.upsert(rows,{onConflict:'user_id,season,game_id',ignoreDuplicates:remainingOnly}).select('game_id');
       if (error || !remainingOnly && data?.length !== rows.length) throw Error('Simulation could not be saved. Your previous results are unchanged. Try again.');
+      return (data || []).map(row=>row.game_id);
     },
     async reset(season, gameIds = null) {
       if (gameIds?.length === 0) return;

@@ -151,7 +151,7 @@ and conference/division sources, but returns only an explicit allowlist of team
 identities, logos, assignments, schedule dates, home/away IDs and bye metadata.
 This schedule response excludes actual scores, winners, records, playoff seeds
 and performance stats. Actual results enter the simulation only through the explicit
-per-game import described below. Seasons must provide 32 distinct teams and four divisions per
+imports described below. Seasons must provide 32 distinct teams and four divisions per
 conference. The current seven-seed format is used for all supported seasons.
 
 Bye lists use explicit provider data where available. If all weeks load and every
@@ -180,10 +180,24 @@ a successful complete refresh.
   simulation unchanged. Imported results remain editable and update standings and
   seeds like other saved results. This uses the existing scoreboard API and result
   table; no additional migration or API deployment is required.
-- Week/season randomization applies to both conferences. Existing outcomes and
-  local unsaved score drafts are preserved. Bulk inserts ignore existing composite
-  keys, including results another browser tab saved after the initial load.
-- Reset week/season requires confirmation. Clear removes an individual game.
+- **Use Real Data for Week** sits next to **Reset week** and is available only
+  after the selected week ends. It imports final scores and winners for games
+  involving the selected conference. When any of those games has a saved result
+  or unsaved score draft, a dialog offers **Yes, replace all**, **No, fill untouched
+  games**, or **Cancel**. Fill mode preserves changed games, including concurrent
+  saves from another tab. Replace mode clears drafts only for games successfully
+  imported. Missing, unfinished or invalid finals are skipped with a count; failed
+  lookups or saves retain existing results and drafts.
+- The season randomization and reset buttons occupy a separate row above the
+  week controls. **Randomize remaining games in week**, **Reset week**, and the
+  weekly import apply only to games involving the selected AFC/NFC conference.
+  Interconference games retain a shared result in both views. Season controls
+  still apply to both conferences.
+- Randomization preserves existing outcomes and local unsaved score drafts.
+  Bulk inserts ignore existing composite keys, including results another browser
+  tab saved after the initial load.
+- Reset week/season requires confirmation. Week reset also preserves drafts for
+  the other conference and other weeks. Clear removes an individual game.
   Changes recompute records, statistics and playoff seeds from saved results.
 
 ### Standings
@@ -237,7 +251,8 @@ Database tests execute the real migration and verify ownership, uniqueness,
 constraints, concurrent bulk preservation, scoped resets and account deletion.
 Browser tests use isolated users and simulated persistence to verify the UI flow,
 shared interconference outcomes, edits, validation, refresh, season isolation,
-separate tabs, past-week real-result imports, unavailable/stale import protection,
+separate tabs, conference-scoped weekly controls, past-week real-result imports,
+overwrite/fill/cancel choices, draft and concurrent-save preservation, unavailable/stale import protection,
 resets, failure handling and 390/760/1440px layouts. Native Deno checks retrieved
 32 teams, 18 weeks and 272 games for both 2025 and 2026, then simulated the complete
 seasons and checked totals and seeds. Post-deployment SQL verified live constraints,

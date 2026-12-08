@@ -10,7 +10,7 @@ export function isPastWeek(week, now = Date.now()) {
   return week?.type === 2 && Number.isFinite(end) && end < now;
 }
 
-// Actual results enter the simulation only through the explicit per-game action.
+// Actual results enter the simulation only through explicit import actions.
 export function resultFromFinalGame(actual, scheduled) {
   if (!actual || actual.id !== scheduled.id) throw Error('This game was not found in the selected week. Try Refresh.');
   if (!actual.completed || actual.state !== 'post' || !/^STATUS_FINAL(?:_|$)/.test(actual.statusName || '')) {
